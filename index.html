@@ -105,12 +105,17 @@ main{flex:1;min-height:0;display:flex}
 .prod .stk.low{color:#8a5a00;background:#fdf0d5}
 .prod .stk.out{color:#fff;background:var(--bad)}
 .prod.agotado{opacity:.55}
-.stockgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;padding:14px 16px}
+.stockgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;padding:14px 16px}
 .stockitem{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
 .stockitem b{flex:1;font-weight:800;line-height:1.15}
-.stockitem input{width:64px;text-align:center;font-weight:800;font-size:17px}
-.stockitem button{width:38px;height:38px;border-radius:9px;border:1.5px solid var(--line);background:var(--surface);font-size:20px;font-weight:800;cursor:pointer}
+.stockitem input{width:56px;padding-left:2px;padding-right:2px;text-align:center;font-weight:800;font-size:17px}
+.stockitem button{flex:none;width:38px;height:38px;border-radius:9px;border:1.5px solid var(--line);background:var(--surface);font-size:20px;font-weight:800;cursor:pointer}
 .stockitem.out{border-color:var(--bad)}
+.stockitem[style*="--cc"]{border-left:6px solid var(--cc)}
+.stockitem .sx{width:30px;height:30px;font-size:14px;color:var(--muted);border-color:transparent;background:transparent}
+.stockitem .sx:hover{color:var(--bad);border-color:var(--bad)}
+.stockcat{margin:12px 16px 0;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:color-mix(in srgb,var(--cc) 80%,#000);border-bottom:2px solid var(--cc);padding-bottom:4px}
+.stockcat+.stockgrid{padding-top:10px}
 .optlist{display:flex;flex-direction:column;gap:8px}
 .optbtn{display:flex;align-items:center;gap:12px;padding:14px;border:1.5px solid var(--line);border-radius:10px;font-weight:700;font-size:16px;text-align:left}
 .optbtn:hover{border-color:var(--cocoa);background:var(--accent-soft)}
@@ -634,7 +639,16 @@ const METHODS = ["Efectivo","Transferencia"];
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos();
+let state = load(); addJugos(); addSolos();
+/* Agrega una sola vez Chocolatada y Té sueltos (para la columna "Solo" de los combos), en $0 hasta cargar el precio */
+function addSolos(){
+  if(state.settings.solos) return;
+  ["Chocolatada","Té"].forEach(n=>{
+    if(!state.products.some(p=>p.list==="salon"&&p.name.toLowerCase()===n.toLowerCase()))
+      state.products.push({id:uid(),list:"salon",name:n,cat:"Bebidas calientes",price:0,unit:"u",opts:null,max:null});
+  });
+  state.settings.solos=true; save();
+}
 /* Agrega una sola vez las limonadas y licuados (con stock y en $0 hasta que se cargue el precio) */
 function addJugos(){
   const names=["Limonada menta jengibre","Limonada frutos rojos","Licuado banana","Licuado durazno mango","Licuado mix frutos del bosque","Licuado frutilla"];
@@ -665,7 +679,7 @@ function load(){
     const raw = localStorage.getItem(KEY);
     if(raw){const s=JSON.parse(raw); if(s && s.products){
       const st=Object.assign(fresh(),s);
-      if(s.productsVersion!==PRODUCTS_VERSION){st.products=seedProducts();st.productsVersion=PRODUCTS_VERSION;st.settings=Object.assign({},st.settings,{jugos:false,jugosPrecio:true});}
+      if(s.productsVersion!==PRODUCTS_VERSION){st.products=seedProducts();st.productsVersion=PRODUCTS_VERSION;st.settings=Object.assign({},st.settings,{jugos:false,jugosPrecio:true,solos:false});}
       return st;}}
   }catch(e){}
   return fresh();
@@ -810,6 +824,7 @@ function prodBtn(pr,label){
   const st=av===null?"":av<=0?`<em class="stk out">Agotado</em>`:`<em class="stk ${av<=3?"low":""}">Quedan ${av}</em>`;
   return `<button class="prod ${pr.unit==="kg"?"kg":""} ${av!==null&&av<=0?"agotado":""}" data-add="${pr.id}" style="--cc:${catColor(pr.cat)}"><b>${esc(label||pr.name)}${pr.opts&&pr.opts.length?" ▾":""}</b><span class="num">${money(pr.price)}${pr.unit==="kg"?" /kg":""}${pr.max?" · hasta "+pr.max:""}</span>${st}</button>`;
 }
+const SOLO_NAMES={chico:"Café chico",jarro:"Café jarro",ccl:"Café con leche"};
 function comboMatrix(list){
   // agrupa "Base + variante" en filas
   const groups=[]; const other=[];
@@ -817,7 +832,11 @@ function comboMatrix(list){
     const base=p.name.slice(0,k), v=p.name.slice(k+3);
     let g=groups.find(x=>x.base===base); if(!g) groups.push(g={base,items:[]}); g.items.push({p,v});});
   const cols=Math.max(1,...groups.map(g=>g.items.length));
-  return `<div class="cmx" style="--cols:${cols}">${groups.map(g=>`<div class="cmx-base">${esc(g.base)}</div>${g.items.map(x=>prodBtn(x.p,"+ "+x.v)).join("")}${"<span></span>".repeat(cols-g.items.length)}`).join("")}</div>
+  // columna "Solo": la bebida sin nada (ej: Chico → Café chico)
+  const L0=list[0]?list[0].list:"salon";
+  const soloOf=base=>{const n=(SOLO_NAMES[base.toLowerCase()]||base).toLowerCase();return state.products.find(p=>(p.list||"salon")===L0&&!ISCOMBO(p.cat)&&p.name.toLowerCase()===n);};
+  const solos=groups.map(g=>soloOf(g.base)); const hasSolo=solos.some(Boolean);
+  return `<div class="cmx" style="--cols:${cols+(hasSolo?1:0)}">${groups.map((g,i)=>`<div class="cmx-base">${esc(g.base)}</div>${hasSolo?(solos[i]?prodBtn(solos[i],"Solo"):"<span></span>"):""}${g.items.map(x=>prodBtn(x.p,"+ "+x.v)).join("")}${"<span></span>".repeat(cols-g.items.length)}`).join("")}</div>
     ${other.length?`<div class="prods">${other.map(p=>prodBtn(p)).join("")}</div>`:""}`;
 }
 function catSection(cat,list){
@@ -1553,6 +1572,8 @@ function renderCaja(){
 /* ---------- Productos ---------- */
 let pList="salon";
 let logAll=false;
+const sgrp=p=>isFria(p)?"Bebidas frías":p.cat;
+const isFria=p=>/bebidas? fr[ií]as?/i.test(p.cat||"");
 function renderProductos(){
   if(!ui.who){$("#productosPage").innerHTML="";askWho();return;}
   const s=state.settings;
@@ -1567,10 +1588,13 @@ function renderProductos(){
         <button data-pl="mostrador" aria-pressed="${pList==="mostrador"}">Mostrador</button></div></div>
     <p class="hint">Hay dos listas de precios: <b>Salón / Afuera</b> se usa en las mesas, y <b>Mostrador</b> en el mostrador. El <b>costo</b> es lo que te sale hacer cada producto y sirve para la rentabilidad en Finanzas. En <b>Opciones</b> poné las variantes separadas por coma (ej: Pistachio, Caramelo, Avellana): al cargarlo en una mesa te pide elegir una. Los combos van en una categoría con la palabra <b>Combo</b>.</p>
     ${(()=>{const seen={};const SP=state.products.filter(p=>p.useStock&&!seen[skey(p)]&&(seen[skey(p)]=1));
+      const seen2={};const FRIAS=state.products.filter(p=>isFria(p)&&!p.useStock&&!seen2[skey(p)]&&(seen2[skey(p)]=1));
       return `<div class="card"><h3>📦 Stock <span class="spacer"></span><span class="hint">Cargá cuántos hay listos. Se descuenta solo al cobrar (salón y mostrador juntos).</span></h3>
-      ${SP.length?`<div class="stockgrid">${SP.map(p=>{const n=stockOf(p);return `<div class="stockitem ${n<=0?"out":""}"><b>${esc(p.name)}</b>
-        <button data-sk="${p.id}" data-d="-1" aria-label="Uno menos">−</button><input type="number" min="0" class="num" value="${n}" data-skv="${p.id}" aria-label="Stock de ${esc(p.name)}"><button data-sk="${p.id}" data-d="1" aria-label="Uno más">+</button></div>`;}).join("")}</div>`
-      :`<p class="hint" style="padding:14px 16px">Ningún producto tiene stock. Tildá <b>Stock</b> en la tabla de abajo (ej: licuados y limonadas).</p>`}</div>`;})()}
+      ${SP.length?[...new Set(SP.map(sgrp))].sort((a,b)=>catsOf([{cat:a},{cat:b}])[0]===a?-1:1).map(c=>`<div class="stockcat" style="--cc:${catColor(c)}">${esc(c)}</div><div class="stockgrid">${SP.filter(p=>sgrp(p)===c).map(p=>{const n=stockOf(p);return `<div class="stockitem ${n<=0?"out":""}" style="--cc:${catColor(p.cat)}"><b>${esc(p.name)}</b>
+        <button data-sk="${p.id}" data-d="-1" aria-label="Uno menos">−</button><input type="number" min="0" class="num" value="${n}" data-skv="${p.id}" aria-label="Stock de ${esc(p.name)}"><button data-sk="${p.id}" data-d="1" aria-label="Uno más">+</button>
+        <button class="sx" data-sx="${p.id}" aria-label="Sacar ${esc(p.name)} del stock" title="Sacar del stock">✕</button></div>`;}).join("")}</div>`).join("")
+      :`<p class="hint" style="padding:14px 16px">Ningún producto tiene stock. Tildá <b>Stock</b> en la tabla de abajo (ej: licuados y limonadas).</p>`}
+      ${FRIAS.length?`<div style="padding:0 16px 14px"><button class="btn small" id="frioOn">🥤 Contar también las otras bebidas frías (${FRIAS.length})</button></div>`:""}</div>`;})()}
     <datalist id="catlist">${allCats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
     <div class="card">
       <h3>${pList==="salon"?"Salón / Afuera":"Mostrador"} <span class="spacer"></span><span class="hint">${LP.length} productos</span></h3>
@@ -1628,6 +1652,15 @@ function renderProductos(){
     const p=state.products.find(x=>x.id===el.dataset.us); if(!p) return;
     p.useStock=el.checked; plog((el.checked?"Activó":"Desactivó")+" el stock de "+p.name); save(); renderProductos(); toast(el.checked?"Stock activado para "+p.name:"Sin stock: "+p.name);
   });
+  document.querySelectorAll("[data-sx]").forEach(b=>b.onclick=()=>{
+    const p=state.products.find(x=>x.id===b.dataset.sx); if(!p) return; const k=skey(p);
+    confirmBox("¿Sacar "+p.name+" del stock?","Se deja de contar (en salón y mostrador) y se puede vender sin límite. El producto no se borra.","Sacar del stock",()=>{
+      state.products.forEach(x=>{if(skey(x)===k) x.useStock=false;}); delete state.stock[k];
+      plog("Sacó del stock a "+p.name); save(); renderProductos(); toast(p.name+" ya no se cuenta");});
+  });
+  const fo=$("#frioOn"); if(fo) fo.onclick=()=>confirmBox("¿Contar todas las bebidas frías?","Coca, aguas, Cepitas, cervezas, etc. pasan a tener stock en salón y mostrador. Arrancan en 0 (Agotado) hasta que cargues cuántas hay, así que hacelo cuando tengas el conteo a mano.","Activar",()=>{
+    const ns=[];state.products.forEach(x=>{if(isFria(x)&&!x.useStock){x.useStock=true;if(!ns.includes(x.name))ns.push(x.name);}});
+    plog("Activó el stock de las bebidas frías ("+ns.length+")"); save(); renderProductos(); toast("Listo: cargá cuántas hay de cada una");});
   const setStock=(id,n)=>{const p=state.products.find(x=>x.id===id); if(!p) return; const a=stockOf(p), b=Math.max(0,Math.round(n)||0); if(a===b){renderProductos();return;}
     state.stock[skey(p)]=b; plog("Stock de "+p.name+": "+a+" → "+b+(b>a?" (cargó "+(b-a)+")":" (sacó "+(a-b)+")")); save(); renderProductos();};
   document.querySelectorAll("[data-sk]").forEach(b=>b.onclick=()=>{const p=state.products.find(x=>x.id===b.dataset.sk); if(p) setStock(p.id,stockOf(p)+(+b.dataset.d));});
