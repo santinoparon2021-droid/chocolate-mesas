@@ -106,7 +106,7 @@ main{flex:1;min-height:0;display:flex}
 .prod .stk.out{color:#fff;background:var(--bad)}
 .prod.agotado{opacity:.55}
 .stockgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;padding:14px 16px}
-.stockitem{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+.stockitem{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
 .stockitem b{flex:1;font-weight:800;line-height:1.15}
 .stockitem input{width:56px;padding-left:2px;padding-right:2px;text-align:center;font-weight:800;font-size:17px}
 .stockitem button{flex:none;width:38px;height:38px;border-radius:9px;border:1.5px solid var(--line);background:var(--surface);font-size:20px;font-weight:800;cursor:pointer}
@@ -116,6 +116,11 @@ main{flex:1;min-height:0;display:flex}
 .stockitem .sx:hover{color:var(--bad);border-color:var(--bad)}
 .stockcat{margin:12px 16px 0;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:color-mix(in srgb,var(--cc) 80%,#000);border-bottom:2px solid var(--cc);padding-bottom:4px}
 .stockcat+.stockgrid{padding-top:10px}
+.stockitem .lks{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}
+.stockitem .lk{font-size:12px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:4px}
+.stockitem .lk select{font-size:12px;padding:2px 4px;max-width:150px;border-radius:6px}
+.stockitem .lk.ok select{border-color:var(--ok);color:var(--ok)}
+.stockitem .lk.no select{border-color:#e0b04a;color:#8a5a00}
 .optlist{display:flex;flex-direction:column;gap:8px}
 .optbtn{display:flex;align-items:center;gap:12px;padding:14px;border:1.5px solid var(--line);border-radius:10px;font-weight:700;font-size:16px;text-align:left}
 .optbtn:hover{border-color:var(--cocoa);background:var(--accent-soft)}
@@ -647,7 +652,21 @@ const METHODS = ["Efectivo","Transferencia"];
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos();
+let state = load(); addJugos(); addSolos(); linkStock(); syncStock();
+/* Salón y Mostrador comparten el stock: si un producto cuenta stock, todos los que tienen su mismo nombre de stock también */
+function syncStock(){const on=new Set(state.products.filter(p=>p.useStock).map(p=>(p.sk||p.name).trim().toLowerCase()));let ch=false;
+  state.products.forEach(p=>{const k=(p.sk||p.name).trim().toLowerCase();if(on.has(k)&&!p.useStock){p.useStock=true;ch=true;}});if(ch)save();}
+/* Una sola vez: vincula las bebidas que en Mostrador tienen otro nombre (ej: "Agua" con "Agua 500 ml") */
+function linkStock(){
+  if(state.settings.stockLink) return;
+  const fria=p=>/bebidas? fr[ií]as?/i.test(p.cat||"");
+  const S=state.products.filter(p=>p.list!=="mostrador"&&fria(p));
+  state.products.filter(p=>p.list==="mostrador"&&fria(p)&&!p.sk).forEach(m=>{
+    const n=m.name.trim().toLowerCase(); if(S.some(x=>x.name.trim().toLowerCase()===n)) return;
+    const c=S.filter(x=>x.name.trim().toLowerCase().startsWith(n+" ")); if(c.length===1) m.sk=c[0].name;
+  });
+  state.settings.stockLink=true; save();
+}
 /* Agrega una sola vez Chocolatada y Té sueltos (para la columna "Solo" de los combos), en $0 hasta cargar el precio */
 function addSolos(){
   if(state.settings.solos) return;
@@ -717,7 +736,7 @@ const orderTotal = o=>o ? o.items.reduce((s,i)=>s+i.price*i.qty,0) : 0;
 const pending = o=>o ? o.items.reduce((s,i)=>s+Math.max(0,i.qty-i.sent),0) : 0;
 const tableById = id=>TABLES.find(t=>t.id===id);
 /* Stock: se comparte por nombre entre Salón y Mostrador */
-const skey = p=>p.name.trim().toLowerCase();
+const skey = p=>(p.sk||p.name).trim().toLowerCase();  // p.sk: nombre de stock compartido (si en la otra lista se llama distinto)
 const stockOf = p=>Math.max(0,(state.stock||{})[skey(p)]||0);
 function reservedOf(p){const k=skey(p);let n=0;Object.values(state.orders).forEach(o=>o.items.forEach(i=>{const q=state.products.find(x=>x.id===i.pid);if(q&&q.useStock&&skey(q)===k)n+=i.qty;}));return n;}
 const availOf = p=>stockOf(p)-reservedOf(p);
@@ -1595,12 +1614,15 @@ function renderProductos(){
         <button data-pl="salon" aria-pressed="${pList==="salon"}">Salón / Afuera</button>
         <button data-pl="mostrador" aria-pressed="${pList==="mostrador"}">Mostrador</button></div></div>
     <p class="hint">Hay dos listas de precios: <b>Salón / Afuera</b> se usa en las mesas, y <b>Mostrador</b> en el mostrador. El <b>costo</b> es lo que te sale hacer cada producto y sirve para la rentabilidad en Finanzas. En <b>Opciones</b> poné las variantes separadas por coma (ej: Pistachio, Caramelo, Avellana): al cargarlo en una mesa te pide elegir una. Los combos van en una categoría con la palabra <b>Combo</b>.</p>
-    ${(()=>{const seen={};const SP=state.products.filter(p=>p.useStock&&!seen[skey(p)]&&(seen[skey(p)]=1));
+    ${(()=>{const seen={};const SP=state.products.filter(p=>p.useStock).sort((a,b)=>(a.list==="mostrador")-(b.list==="mostrador")).filter(p=>!seen[skey(p)]&&(seen[skey(p)]=1));
+      const linkRow=p=>{const k=skey(p);return ["salon","mostrador"].map(l=>{const L=state.products.filter(x=>(x.list||"salon")===l);const cur=L.find(x=>skey(x)===k);
+        const opts=L.filter(x=>sgrp(x)===sgrp(p)&&(skey(x)===k||!state.products.some(y=>y!==x&&skey(y)===skey(x)&&(y.list||"salon")!==l)));
+        return `<label class="lk ${cur?"ok":"no"}">${l==="salon"?"Salón":"Mostrador"}: <select data-lk="${p.id}" data-l="${l}" aria-label="Producto de ${l==="salon"?"Salón":"Mostrador"} que descuenta de ${esc(p.name)}"><option value="">— no se vende —</option>${opts.map(x=>`<option value="${x.id}" ${cur&&cur.id===x.id?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label>`;}).join("");};
       const seen2={};const FRIAS=state.products.filter(p=>isFria(p)&&!p.useStock&&!seen2[skey(p)]&&(seen2[skey(p)]=1));
       return `<div class="card"><h3>📦 Stock <span class="spacer"></span><span class="hint">Cargá cuántos hay listos. Se descuenta solo al cobrar (salón y mostrador juntos).</span></h3>
       ${SP.length?[...new Set(SP.map(sgrp))].sort((a,b)=>catsOf([{cat:a},{cat:b}])[0]===a?-1:1).map(c=>`<div class="stockcat" style="--cc:${catColor(c)}">${esc(c)}</div><div class="stockgrid">${SP.filter(p=>sgrp(p)===c).map(p=>{const n=stockOf(p);return `<div class="stockitem ${n<=0?"out":""}" style="--cc:${catColor(p.cat)}"><b>${esc(p.name)}</b>
         <button data-sk="${p.id}" data-d="-1" aria-label="Uno menos">−</button><input type="number" min="0" class="num" value="${n}" data-skv="${p.id}" aria-label="Stock de ${esc(p.name)}"><button data-sk="${p.id}" data-d="1" aria-label="Uno más">+</button>
-        <button class="sx" data-sx="${p.id}" aria-label="Borrar ${esc(p.name)} del sistema" title="Borrar del sistema">✕</button></div>`;}).join("")}</div>`).join("")
+        <button class="sx" data-sx="${p.id}" aria-label="Borrar ${esc(p.name)} del sistema" title="Borrar del sistema">✕</button><div class="lks">${linkRow(p)}</div></div>`;}).join("")}</div>`).join("")
       :`<p class="hint" style="padding:14px 16px">Ningún producto tiene stock. Tildá <b>Stock</b> en la tabla de abajo (ej: licuados y limonadas).</p>`}
       ${FRIAS.length?`<div style="padding:0 16px 14px"><button class="btn small" id="frioOn">🥤 Contar también las otras bebidas frías (${FRIAS.length})</button></div>`:""}</div>`;})()}
     <datalist id="catlist">${allCats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
@@ -1658,13 +1680,25 @@ function renderProductos(){
   });
   document.querySelectorAll("[data-us]").forEach(el=>el.onchange=()=>{
     const p=state.products.find(x=>x.id===el.dataset.us); if(!p) return;
-    p.useStock=el.checked; plog((el.checked?"Activó":"Desactivó")+" el stock de "+p.name); save(); renderProductos(); toast(el.checked?"Stock activado para "+p.name:"Sin stock: "+p.name);
+    const k=skey(p); state.products.forEach(x=>{if(skey(x)===k) x.useStock=el.checked;}); plog((el.checked?"Activó":"Desactivó")+" el stock de "+p.name); save(); renderProductos(); toast(el.checked?"Stock activado para "+p.name:"Sin stock: "+p.name);
   });
   document.querySelectorAll("[data-sx]").forEach(b=>b.onclick=()=>{
     const p=state.products.find(x=>x.id===b.dataset.sx); if(!p) return; const k=skey(p);
     confirmBox("¿Borrar "+p.name+" del sistema?","Se borra de Salón y de Mostrador, con su stock. Las ventas que ya se hicieron no se tocan.","Borrar del sistema",()=>{
       const gone=state.products.filter(x=>skey(x)===k); state.products=state.products.filter(x=>skey(x)!==k); delete state.stock[k];
       plog("Borró del sistema "+p.name+" ("+gone.map(x=>x.list==="mostrador"?"Mostrador":"Salón").join(" y ")+")"); save(); renderProductos(); toast(p.name+" borrado");});
+  });
+  document.querySelectorAll("[data-lk]").forEach(sel=>sel.onchange=()=>{
+    const base=state.products.find(x=>x.id===sel.dataset.lk); if(!base) return; const k=skey(base), l=sel.dataset.l, stockName=base.sk||base.name;
+    // desvincular: si se llama igual que el stock, se le da un nombre de stock propio para que no se vuelva a juntar
+    const unlink=x=>{x.useStock=false; x.sk=x.name.trim().toLowerCase()===k?"solo:"+x.id:null;};
+    state.products.filter(x=>(x.list||"salon")===l&&skey(x)===k&&x.id!==base.id).forEach(unlink);
+    if((base.list||"salon")===l&&String(sel.value)!==base.id){ // se cambia o se saca el de la misma lista que el principal
+      unlink(base); if(!sel.value){ plog("Desvinculó "+base.name+" ("+(l==="mostrador"?"Mostrador":"Salón")+") del stock"); save(); renderProductos(); return;} }
+    if(sel.value){const t=state.products.find(x=>x.id===sel.value); if(t){t.sk=t.name.trim().toLowerCase()===String(stockName).trim().toLowerCase()?null:stockName; t.useStock=true;
+      plog(t.name+" ("+(l==="mostrador"?"Mostrador":"Salón")+") ahora descuenta del stock de "+stockName);}}
+    else plog("Desvinculó "+stockName+" en "+(l==="mostrador"?"Mostrador":"Salón"));
+    save(); renderProductos(); toast("Guardado");
   });
   const fo=$("#frioOn"); if(fo) fo.onclick=()=>confirmBox("¿Contar todas las bebidas frías?","Coca, aguas, Cepitas, cervezas, etc. pasan a tener stock en salón y mostrador. Arrancan en 0 (Agotado) hasta que cargues cuántas hay, así que hacelo cuando tengas el conteo a mano.","Activar",()=>{
     const ns=[];state.products.forEach(x=>{if(isFria(x)&&!x.useStock){x.useStock=true;if(!ns.includes(x.name))ns.push(x.name);}});
