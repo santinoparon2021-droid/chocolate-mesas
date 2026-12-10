@@ -184,6 +184,12 @@ table.list .r{text-align:right}
 .prodtable td{padding:6px 10px}
 .prodtable .del{color:var(--bad);font-weight:700;padding:6px 10px;border-radius:8px}
 .prodtable .del:hover{background:var(--bad-soft)}
+.prodtable .del{font-size:18px;width:38px;height:38px;padding:0;border:1.5px solid transparent}
+.mv button{width:30px;height:30px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);font-size:12px;cursor:pointer;margin-right:3px;color:var(--cocoa)}
+.mv button:hover{border-color:var(--accent);color:var(--accent)}
+.grip{cursor:grab;font-size:18px;color:var(--muted);margin-right:6px;vertical-align:middle;user-select:none}
+tr[data-row].dragging{opacity:.4}
+tr.dropover td{box-shadow:inset 0 3px 0 var(--accent)}
 .prodtable select{min-width:100px}
 .mchip{white-space:nowrap}
 .catrow td{background:#faf9f7;font-weight:700;font-size:13px;color:var(--cocoa);padding:8px 16px!important}
@@ -704,7 +710,7 @@ const CAT_ORDER = ["Combos","Combos especiales","Panificaciones","Bebidas frías
 const CAT_COLORS={"combos":"#b8692c","combos especiales":"#8a4fb0","panificaciones":"#d99a14","por kilo":"#d99a14","bebidas calientes":"#c0392b","café para llevar":"#c0392b","bebidas frías":"#2d7fc4","bebida fría":"#2d7fc4","comida":"#3f9142","bolsas":"#7b7b7b"};
 const EXTRA_COLORS=["#d4547a","#1f9e95","#6d6fd1","#8c6d3f"];
 const catColor = c=>{const k=String(c||"").trim().toLowerCase(); if(CAT_COLORS[k]) return CAT_COLORS[k]; let h=0; for(const ch of k) h=(h*31+ch.charCodeAt(0))>>>0; return EXTRA_COLORS[h%EXTRA_COLORS.length];};
-const catsOf = arr=>{const u=[...new Set(arr.map(p=>p.cat))];const ix=c=>{const i=CAT_ORDER.indexOf(c);return i<0?99:i;};return u.sort((a,b)=>ix(a)-ix(b));};
+const catsOf = arr=>{const u=[...new Set(arr.map(p=>p.cat))];const CO=(typeof state!=="undefined"&&state&&state.settings&&state.settings.catOrder)||[];const ix=c=>{const j=CO.indexOf(c);if(j>=0)return j;const i=CAT_ORDER.indexOf(c);return 1000+(i<0?99:i);};return u.sort((a,b)=>ix(a)-ix(b));};
 const orderTotal = o=>o ? o.items.reduce((s,i)=>s+i.price*i.qty,0) : 0;
 const pending = o=>o ? o.items.reduce((s,i)=>s+Math.max(0,i.qty-i.sent),0) : 0;
 const tableById = id=>TABLES.find(t=>t.id===id);
@@ -1592,15 +1598,16 @@ function renderProductos(){
       return `<div class="card"><h3>📦 Stock <span class="spacer"></span><span class="hint">Cargá cuántos hay listos. Se descuenta solo al cobrar (salón y mostrador juntos).</span></h3>
       ${SP.length?[...new Set(SP.map(sgrp))].sort((a,b)=>catsOf([{cat:a},{cat:b}])[0]===a?-1:1).map(c=>`<div class="stockcat" style="--cc:${catColor(c)}">${esc(c)}</div><div class="stockgrid">${SP.filter(p=>sgrp(p)===c).map(p=>{const n=stockOf(p);return `<div class="stockitem ${n<=0?"out":""}" style="--cc:${catColor(p.cat)}"><b>${esc(p.name)}</b>
         <button data-sk="${p.id}" data-d="-1" aria-label="Uno menos">−</button><input type="number" min="0" class="num" value="${n}" data-skv="${p.id}" aria-label="Stock de ${esc(p.name)}"><button data-sk="${p.id}" data-d="1" aria-label="Uno más">+</button>
-        <button class="sx" data-sx="${p.id}" aria-label="Sacar ${esc(p.name)} del stock" title="Sacar del stock">✕</button></div>`;}).join("")}</div>`).join("")
+        <button class="sx" data-sx="${p.id}" aria-label="Borrar ${esc(p.name)} del sistema" title="Borrar del sistema">✕</button></div>`;}).join("")}</div>`).join("")
       :`<p class="hint" style="padding:14px 16px">Ningún producto tiene stock. Tildá <b>Stock</b> en la tabla de abajo (ej: licuados y limonadas).</p>`}
       ${FRIAS.length?`<div style="padding:0 16px 14px"><button class="btn small" id="frioOn">🥤 Contar también las otras bebidas frías (${FRIAS.length})</button></div>`:""}</div>`;})()}
     <datalist id="catlist">${allCats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
     <div class="card">
       <h3>${pList==="salon"?"Salón / Afuera":"Mostrador"} <span class="spacer"></span><span class="hint">${LP.length} productos</span></h3>
       <div style="overflow-x:auto">
-      <table class="list prodtable"><thead><tr><th>Producto</th><th>Categoría</th><th>Se vende por</th><th>Precio</th><th>Costo</th><th>Margen</th><th>Opciones</th><th>Stock</th><th></th></tr></thead><tbody>
-      ${cats.map(c=>`<tr class="catrow" style="--cc:${catColor(c)}"><td colspan="9">${esc(c)}</td></tr>`+LP.filter(p=>p.cat===c).map(p=>`<tr>
+      <table class="list prodtable"><thead><tr><th>Orden</th><th>Producto</th><th>Categoría</th><th>Se vende por</th><th>Precio</th><th>Costo</th><th>Margen</th><th>Opciones</th><th>Stock</th><th></th></tr></thead><tbody>
+      ${cats.map(c=>`<tr class="catrow" style="--cc:${catColor(c)}" data-dropcat="${esc(c)}"><td colspan="10"><span class="mv"><button data-mc="${esc(c)}" data-d="-1" aria-label="Subir categoría ${esc(c)}" title="Subir categoría">▲</button><button data-mc="${esc(c)}" data-d="1" aria-label="Bajar categoría ${esc(c)}" title="Bajar categoría">▼</button></span> ${esc(c)}</td></tr>`+LP.filter(p=>p.cat===c).map(p=>`<tr data-row="${p.id}">
+        <td class="mv" style="white-space:nowrap"><span class="grip" title="Arrastrá para mover">⠿</span><button data-mv="${p.id}" data-d="-1" aria-label="Subir ${esc(p.name)}">▲</button><button data-mv="${p.id}" data-d="1" aria-label="Bajar ${esc(p.name)}">▼</button></td>
         <td><input value="${esc(p.name)}" data-f="name" data-id="${p.id}" aria-label="Nombre" style="min-width:170px"></td>
         <td><input value="${esc(p.cat)}" data-f="cat" data-id="${p.id}" list="catlist" aria-label="Categoría" style="min-width:130px"></td>
         <td><select data-f="unit" data-id="${p.id}" aria-label="Se vende por"><option value="u" ${p.unit!=="kg"?"selected":""}>Unidad</option><option value="kg" ${p.unit==="kg"?"selected":""}>Kilo</option></select></td>
@@ -1609,7 +1616,7 @@ function renderProductos(){
         <td class="num">${marginChip(p.price,p.cost)}</td>
         <td><input value="${esc((p.opts||[]).join(", "))}" placeholder="—" data-f="opts" data-id="${p.id}" aria-label="Opciones" style="min-width:150px"></td>
         <td style="text-align:center"><input type="checkbox" data-us="${p.id}" ${p.useStock?"checked":""} aria-label="Controlar stock de ${esc(p.name)}" style="width:22px;height:22px"></td>
-        <td><button class="del" data-del="${p.id}" aria-label="Borrar ${esc(p.name)}">Borrar</button></td></tr>`).join("")).join("")}
+        <td><button class="del" data-del="${p.id}" aria-label="Borrar ${esc(p.name)}" title="Borrar">✕</button></td></tr>`).join("")).join("")}
       </tbody></table></div>
       <form class="addrow" id="addForm">
         <input id="nName" placeholder="Nuevo producto" required>
@@ -1654,9 +1661,9 @@ function renderProductos(){
   });
   document.querySelectorAll("[data-sx]").forEach(b=>b.onclick=()=>{
     const p=state.products.find(x=>x.id===b.dataset.sx); if(!p) return; const k=skey(p);
-    confirmBox("¿Sacar "+p.name+" del stock?","Se deja de contar (en salón y mostrador) y se puede vender sin límite. El producto no se borra.","Sacar del stock",()=>{
-      state.products.forEach(x=>{if(skey(x)===k) x.useStock=false;}); delete state.stock[k];
-      plog("Sacó del stock a "+p.name); save(); renderProductos(); toast(p.name+" ya no se cuenta");});
+    confirmBox("¿Borrar "+p.name+" del sistema?","Se borra de Salón y de Mostrador, con su stock. Las ventas que ya se hicieron no se tocan.","Borrar del sistema",()=>{
+      const gone=state.products.filter(x=>skey(x)===k); state.products=state.products.filter(x=>skey(x)!==k); delete state.stock[k];
+      plog("Borró del sistema "+p.name+" ("+gone.map(x=>x.list==="mostrador"?"Mostrador":"Salón").join(" y ")+")"); save(); renderProductos(); toast(p.name+" borrado");});
   });
   const fo=$("#frioOn"); if(fo) fo.onclick=()=>confirmBox("¿Contar todas las bebidas frías?","Coca, aguas, Cepitas, cervezas, etc. pasan a tener stock en salón y mostrador. Arrancan en 0 (Agotado) hasta que cargues cuántas hay, así que hacelo cuando tengas el conteo a mano.","Activar",()=>{
     const ns=[];state.products.forEach(x=>{if(isFria(x)&&!x.useStock){x.useStock=true;if(!ns.includes(x.name))ns.push(x.name);}});
@@ -1665,6 +1672,35 @@ function renderProductos(){
     state.stock[skey(p)]=b; plog("Stock de "+p.name+": "+a+" → "+b+(b>a?" (cargó "+(b-a)+")":" (sacó "+(a-b)+")")); save(); renderProductos();};
   document.querySelectorAll("[data-sk]").forEach(b=>b.onclick=()=>{const p=state.products.find(x=>x.id===b.dataset.sk); if(p) setStock(p.id,stockOf(p)+(+b.dataset.d));});
   document.querySelectorAll("[data-skv]").forEach(el=>el.onchange=()=>{setStock(el.dataset.skv,parseFloat(el.value));toast("Stock guardado");});
+  // Ordenar productos (▲▼ o arrastrando) y categorías
+  const moveProd=(id,d)=>{const P=state.products, i=P.findIndex(x=>x.id===id); if(i<0) return; const p=P[i];
+    let j=i+d; while(j>=0&&j<P.length&&!(P[j].list===p.list&&P[j].cat===p.cat)) j+=d;
+    if(j<0||j>=P.length){toast(d<0?"Ya está primero":"Ya está último");return;}
+    P[i]=P[j]; P[j]=p; plog("Movió "+p.name+" ("+(p.list==="mostrador"?"Mostrador":"Salón")+") "+(d<0?"arriba":"abajo")); save(); renderProductos();};
+  document.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>moveProd(b.dataset.mv,+b.dataset.d));
+  document.querySelectorAll("[data-mc]").forEach(b=>b.onclick=()=>{
+    const order=catsOf(state.products), c=b.dataset.mc, i=order.indexOf(c), j=i+(+b.dataset.d);
+    if(j<0||j>=order.length){toast("No se puede mover más");return;}
+    [order[i],order[j]]=[order[j],order[i]]; state.settings.catOrder=order; plog("Movió la categoría "+c+" "+(+b.dataset.d<0?"arriba":"abajo")); save(); renderProductos();});
+  let dragId=null;
+  document.querySelectorAll("tr[data-row]").forEach(tr=>{
+    const g=tr.querySelector(".grip"); g.onmousedown=()=>{tr.draggable=true;}; g.onmouseup=()=>{tr.draggable=false;};
+    tr.ondragstart=e=>{dragId=tr.dataset.row;tr.classList.add("dragging");e.dataTransfer.effectAllowed="move";};
+    tr.ondragend=()=>{tr.draggable=false;tr.classList.remove("dragging");document.querySelectorAll(".dropover").forEach(x=>x.classList.remove("dropover"));};
+  });
+  document.querySelectorAll("tr[data-row],tr[data-dropcat]").forEach(tr=>{
+    tr.ondragover=e=>{if(!dragId)return;e.preventDefault();tr.classList.add("dropover");};
+    tr.ondragleave=()=>tr.classList.remove("dropover");
+    tr.ondrop=e=>{e.preventDefault(); if(!dragId) return; const P=state.products, p=P.find(x=>x.id===dragId); dragId=null; if(!p) return;
+      const tgt=tr.dataset.row?P.find(x=>x.id===tr.dataset.row):null; if(tgt&&tgt.id===p.id){renderProductos();return;}
+      const newCat=tgt?tgt.cat:tr.dataset.dropcat; const oldCat=p.cat;
+      P.splice(P.indexOf(p),1);
+      if(tgt) P.splice(P.indexOf(tgt),0,p);
+      else {const k=P.findIndex(x=>x.list===p.list&&x.cat===newCat); P.splice(k<0?P.length:k,0,p);}
+      p.cat=newCat;
+      plog("Movió "+p.name+" ("+(p.list==="mostrador"?"Mostrador":"Salón")+")"+(oldCat!==newCat?" de "+oldCat+" a "+newCat:"")+(tgt?" antes de "+tgt.name:" al principio"));
+      save(); renderProductos(); toast("Movido");};
+  });
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
     const p=state.products.find(x=>x.id===b.dataset.del);
     confirmBox("¿Borrar "+p.name+"?","Deja de aparecer para cargar en "+(pList==="salon"?"las mesas":"el mostrador")+".","Borrar",()=>{state.products=state.products.filter(x=>x.id!==p.id);plog("Borró "+p.name+" ("+(p.list==="mostrador"?"Mostrador":"Salón")+", "+money(p.price)+")");save();renderProductos();});
