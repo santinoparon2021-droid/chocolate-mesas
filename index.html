@@ -180,6 +180,7 @@ table.list .r{text-align:right}
 .pill.Efectivo{background:var(--ok-soft);color:var(--ok)}
 .pill.MercadoPago{background:#dfeaf8;color:#2a5d9f}
 .pill.Transferencia{background:#ece3f6;color:#6b3fa0}
+.pill.Cuentacorriente{background:#fdf0d5;color:#8a5a00}
 .empty-row{color:var(--muted);text-align:center;padding:22px!important}
 .row-actions{display:flex;gap:8px;flex-wrap:wrap}
 .two{display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:start}
@@ -206,6 +207,15 @@ tr.dropover td{box-shadow:inset 0 3px 0 var(--accent)}
 .hint{font-size:13px;color:var(--muted);line-height:1.5;margin:0}
 
 /* Gastos */
+.accform{display:flex;gap:10px;padding:14px 16px}
+.accform input{flex:1}
+.accgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:900px){.accgrid{grid-template-columns:1fr}}
+.accmov{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 16px;align-items:end}
+.accmov label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:var(--muted)}
+.accmov .btn.primary{grid-column:1/-1}
+.accrow{cursor:pointer}
+.accrow:hover td{background:#faf6f1}
 .gform{display:grid;grid-template-columns:150px 2fr 1fr 1.2fr;gap:10px;padding:14px 16px;align-items:end}
 .gform label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
 .gform .gbottom{grid-column:1/-1;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
@@ -555,6 +565,7 @@ tr.delnote td b{color:var(--muted)}
   <button data-sub="gastos">Gastos</button>
   <button data-sub="ventas">Ventas</button>
   <button data-sub="caja">Movimientos de caja</button>
+  <button data-sub="cuentas">Cuentas corrientes</button>
 </div>
 
 <main>
@@ -585,6 +596,9 @@ tr.delnote td b{color:var(--muted)}
   </section>
 
   <!-- MOVIMIENTOS DE CAJA -->
+  <section class="view" id="view-cuentas">
+    <div class="page" id="cuentasPage"></div>
+  </section>
   <section class="view" id="view-caja">
     <div class="page" id="cajaPage"></div>
   </section>
@@ -649,6 +663,8 @@ for(let i=1;i<=11;i++) TABLES.push({id:"S"+i,label:"Mesa "+i,zone:"salon"});
 for(let i=1;i<=3;i++) TABLES.push({id:"A"+i,label:"Afuera "+i,zone:"afuera"});
 TABLES.push({id:"M",label:"Mostrador",zone:"mostrador"});
 const METHODS = ["Efectivo","Transferencia"];
+const CC = "Cuenta corriente";
+const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
@@ -697,7 +713,7 @@ function uid(){return Math.random().toString(36).slice(2,9)}
 function fresh(){
   return {
     products: seedProducts(), productsVersion: PRODUCTS_VERSION,
-    orders:{}, sales:[], archive:[], stock:{}, prodLog:[], expenses:[], moves:[], shift:null, arqueos:[], anulados:[],
+    orders:{}, sales:[], archive:[], stock:{}, prodLog:[], accounts:[], expenses:[], moves:[], shift:null, arqueos:[], anulados:[],
     settings:{shop:"Chocolate", paper:80, footer:"¡Gracias por tu visita!"}
   };
 }
@@ -755,7 +771,7 @@ function noStock(p){if(!p||!p.useStock||availOf(p)>0) return false; toast(stockO
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove("show"),2200);}
 
 /* ---------- Navegación ---------- */
-const SUBS=["ventas","arqueo","gastos","caja"];
+const SUBS=["ventas","arqueo","gastos","caja","cuentas"];
 let lastSub="arqueo";
 const PIN="2026";
 const PROTECTED=["ventas","finanzas","caja","productos"];
@@ -804,7 +820,7 @@ function render(){
   document.querySelectorAll("[data-sub]").forEach(b=>b.setAttribute("aria-selected",b.dataset.sub===ui.view));
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+ui.view));
   const lk=!ui.unlocked;
-  document.querySelectorAll("[data-sub]").forEach(b=>{const base={ventas:"Ventas",arqueo:"Arqueo de caja",gastos:"Gastos",caja:"Movimientos de caja"}[b.dataset.sub];b.textContent=(PROTECTED.includes(b.dataset.sub)&&lk?"🔒 ":"")+base;});
+  document.querySelectorAll("[data-sub]").forEach(b=>{const base={ventas:"Ventas",arqueo:"Arqueo de caja",gastos:"Gastos",caja:"Movimientos de caja",cuentas:"Cuentas corrientes"}[b.dataset.sub];b.textContent=(PROTECTED.includes(b.dataset.sub)&&lk?"🔒 ":"")+base;});
   const fb=document.querySelector('nav button[data-view="finanzas"]'); fb.textContent=(lk?"🔒 ":"")+"Finanzas";
   const pb=document.querySelector('nav button[data-view="productos"]'); pb.textContent=(lk?"🔒 ":"")+"Productos";
   if(lk) ui.who="";
@@ -819,6 +835,7 @@ function render(){
   if(ui.view==="finanzas") renderFinanzas();
   const cs=$("#cajaState"); cs.textContent=state.shift?"● Caja abierta":"○ Caja cerrada"; cs.className="cajastate "+(state.shift?"on":"off"); cs.onclick=()=>{ui.view="arqueo";render();};
   if(ui.view==="caja") renderCaja();
+  if(ui.view==="cuentas") renderCuentas();
 }
 
 /* ---------- Plano de mesas ---------- */
@@ -1019,7 +1036,7 @@ function printTicket(label,items,total,sale){
     ${items.map(i=>`<div class="t-row"><span>${i.qty} x ${esc(dispName(i))}</span><span>${money(i.price*i.qty)}</span></div>`).join("")}<hr>
     ${sale&&sale.discount?`<div class="t-row"><span>Subtotal</span><span>${money(sub)}</span></div><div class="t-row"><span>Descuento ${sale.discount}%</span><span>-${money(sub-total)}</span></div>`:""}
     <div class="t-row t-big"><span>TOTAL</span><span>${money(total)}</span></div>
-    ${sale?`<div class="t-row"><span>Pago</span><span>${esc(sale.method)}</span></div>`:""}
+    ${sale?`<div class="t-row"><span>Pago</span><span>${esc(sale.method)}</span></div>${sale.account?`<div class="t-row"><span>A nombre de</span><span>${esc(sale.account)}</span></div>`:""}`:""}
     ${sale&&sale.received?`<div class="t-row"><span>Recibido</span><span>${money(sale.received)}</span></div><div class="t-row"><span>Vuelto</span><span>${money(sale.received-total)}</span></div>`:""}
     <hr><div class="t-center">${esc(s.footer)}</div>
     <div class="t-center">No válido como factura</div>`);
@@ -1086,7 +1103,10 @@ function openCobrar(){
     const rec=parseFloat(ui.pay.received)||0;
     openModal(`
       <h3>Cobrar · ${esc(t.label)}</h3>
-      <div class="methods">${METHODS.map(m=>`<button data-m="${m}" aria-pressed="${ui.pay.method===m}">${m}</button>`).join("")}</div>
+      <div class="methods" style="grid-template-columns:repeat(3,1fr)">${PAY_METHODS.map(m=>`<button data-m="${m}" aria-pressed="${ui.pay.method===m}">${m}</button>`).join("")}</div>
+      ${ui.pay.method===CC?`<datalist id="accList">${(state.accounts||[]).filter(a=>!a.closed).map(a=>`<option value="${esc(a.name)}">`).join("")}</datalist>
+      <div class="mrow"><label for="mAcc">A nombre de</label><input id="mAcc" list="accList" value="${esc(ui.pay.acc||"")}" placeholder="Nombre de la persona" autocomplete="off"></div>
+      <div class="mrow"><span class="hint" id="mAccInfo">${(()=>{const a=findAcc(ui.pay.acc);return a?"Debe ahora "+money(accBal(a))+" · queda debiendo "+money(accBal(a)+total):ui.pay.acc?"Cuenta nueva: se crea al confirmar":"Elegí una cuenta o escribí un nombre nuevo";})()}</span></div>`:""}
       <div class="mrow"><label for="mDesc">Descuento (%)</label><input id="mDesc" type="number" min="0" max="100" value="${ui.pay.discount||""}" placeholder="0"></div>
       ${ui.pay.method==="Efectivo"?`<div class="mrow"><label for="mRec">Paga con</label><input id="mRec" type="number" min="0" value="${esc(ui.pay.received)}" placeholder="Opcional"></div>`:""}
       <div class="mrow"><span class="hint">Total a cobrar</span><span class="bigtotal num">${money(total)}</span></div>
@@ -1096,18 +1116,23 @@ function openCobrar(){
     document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{ui.pay.method=b.dataset.m;draw();});
     const d=$("#mDesc"); d.onchange=()=>{ui.pay.discount=Math.min(100,Math.max(0,parseFloat(d.value)||0));draw();};
     const r=$("#mRec"); if(r) r.onchange=()=>{ui.pay.received=r.value;draw();};
+    const ac=$("#mAcc"); if(ac){ac.focus(); ac.onchange=()=>{ui.pay.acc=ac.value.trim();draw();};}
     $("#mPrint").onchange=e=>ui.pay.print=e.target.checked;
     $("#mCancel").onclick=closeModal;
     $("#mOk").onclick=()=>{
       const rcv=parseFloat(($("#mRec")||{}).value)||0;
+      let acc=null;
+      if(ui.pay.method===CC){const nm=(($("#mAcc")||{}).value||"").trim(); if(!nm){toast("Poné a nombre de quién va la cuenta");const i=$("#mAcc");if(i){i.style.borderColor="var(--bad)";i.focus();}return;}
+        acc=findAcc(nm)||newAcc(nm);}
       const sale={id:uid(),time:Date.now(),table:t.label,items:o.items.map(i=>({name:i.name,price:i.price,qty:i.qty,cost:i.cost,cat:i.cat,kg:i.kg})),
         subtotal:sub,discount:ui.pay.discount||0,total,method:ui.pay.method,received:ui.pay.method==="Efectivo"&&rcv>=total?rcv:0};
+      if(acc){sale.account=acc.name; acc.moves.push({id:uid(),at:sale.time,type:"cargo",amount:total,note:t.label+": "+sale.items.map(i=>i.qty+" "+dispName(i)).join(", "),by:"",saleId:sale.id});}
       state.sales.push(sale);
       o.items.forEach(i=>{const q=state.products.find(x=>x.id===i.pid);if(q&&q.useStock){const k=skey(q);state.stock[k]=Math.max(0,(state.stock[k]||0)-i.qty);}});
       delete state.orders[ui.sel];
       save();closeModal();
       if(ui.pay.print) printTicket(t.label,sale.items,sale.total,sale);
-      ui.sel=null;render();toast("Cobrado "+money(total)+" · "+sale.method);
+      ui.sel=null;render();toast((acc?"Anotado a "+acc.name+": ":"Cobrado ")+money(total)+(acc?"":" · "+sale.method));
     };
   };
   draw();
@@ -1130,6 +1155,7 @@ function renderVentas(){
       <div class="tile main"><span>Total cobrado</span><b class="num">${money(total)}</b></div>
       <div class="tile"><span>Efectivo</span><b class="num">${money(sum(x=>x.method==="Efectivo"))}</b></div>
       <div class="tile"><span>Transferencia</span><b class="num">${money(sum(x=>x.method==="Transferencia"))}</b></div>
+      ${S.some(x=>x.method===CC)?`<div class="tile"><span>A cuenta corriente</span><b class="num">${money(sum(x=>x.method===CC))}</b><div class="hint">No entra a la caja</div></div>`:""}
       <div class="tile"><span>Cuentas cobradas</span><b class="num">${S.length}</b></div>
       <div class="tile"><span>Ticket promedio</span><b class="num">${money(S.length?total/S.length:0)}</b></div>
     </div>
@@ -1308,18 +1334,19 @@ function importBackup(file){
 
 /* ---------- Arqueo ---------- */
 const CMETHODS=[["efectivo","Efectivo"],["transferencia","Transferencia"]];
-const mkey=m=>m==="Efectivo"?"efectivo":"transferencia";
+const mkey=m=>m==="Efectivo"?"efectivo":m===CC?"cc":"transferencia";
 function shiftCalc(sh){
   const t0=sh.openedAt;
   const sales=state.sales.filter(s=>s.time>=t0);
-  const v={efectivo:0,mp:0,transferencia:0}; sales.forEach(s=>v[mkey(s.method)]+=s.total);
+  const v={efectivo:0,mp:0,transferencia:0,cc:0}; sales.forEach(s=>v[mkey(s.method)]+=s.total);
+  const ccp={efectivo:0,transferencia:0}; (state.accounts||[]).forEach(a=>a.moves.forEach(m=>{if(m.type==="pago"&&!m.deleted&&m.at>=t0) ccp[mkey(m.method)]+=m.amount;}));
   const movs=state.moves.filter(m=>!m.deleted&&m.arqueo&&m.created>=t0);
   const mIn=movs.filter(m=>m.type==="in").reduce((a,m)=>a+m.amount,0);
   const mOut=movs.filter(m=>m.type==="out").reduce((a,m)=>a+m.amount,0);
   const gastos=state.expenses.filter(g=>!g.deleted&&g.arqueo&&g.created>=t0);
-  const g={efectivo:0,mp:0,transferencia:0}; gastos.forEach(x=>g[mkey(x.method)]+=x.amount);
-  const sys={efectivo:sh.inicial+v.efectivo+mIn-mOut-g.efectivo, mp:v.mp-g.mp, transferencia:v.transferencia-g.transferencia};
-  return {v,mIn,mOut,g,sys,total:sys.efectivo+sys.mp+sys.transferencia,nSales:sales.length,nMovs:movs.length,nGastos:gastos.length};
+  const g={efectivo:0,mp:0,transferencia:0,cc:0}; gastos.forEach(x=>g[mkey(x.method)]+=x.amount);
+  const sys={efectivo:sh.inicial+v.efectivo+ccp.efectivo+mIn-mOut-g.efectivo, mp:v.mp-g.mp, transferencia:v.transferencia+ccp.transferencia-g.transferencia};
+  return {v,ccp,mIn,mOut,g,sys,total:sys.efectivo+sys.mp+sys.transferencia,nSales:sales.length,nMovs:movs.length,nGastos:gastos.length};
 }
 const difClass=d=>d===null?"none":Math.abs(d)<1?"good":d<0?"bad":"over";
 const difText=d=>d===null?"Sin contar":Math.abs(d)<1?"✓ Coincide":d<0?"Falta "+money(-d):"Sobra "+money(d);
@@ -1389,12 +1416,15 @@ function renderArqueo(){
         <tr class="sec"><td colspan="2">Ingresos</td></tr>
         <tr><td>+ Ventas en efectivo</td><td class="r num amt-in">${money(c.v.efectivo)}</td></tr>
         <tr><td>+ Ventas por transferencia</td><td class="r num amt-in">${money(c.v.transferencia)}</td></tr>
+        ${c.ccp.efectivo||c.ccp.transferencia?`<tr><td>+ Pagos de cuentas corrientes (efectivo)</td><td class="r num amt-in">${money(c.ccp.efectivo)}</td></tr>
+        <tr><td>+ Pagos de cuentas corrientes (transferencia)</td><td class="r num amt-in">${money(c.ccp.transferencia)}</td></tr>`:""}
         <tr><td>+ Ingresos de caja</td><td class="r num amt-in">${money(c.mIn)}</td></tr>
         <tr class="sec"><td colspan="2">Egresos</td></tr>
         <tr><td>− Egresos de caja</td><td class="r num amt-out">${money(c.mOut)}</td></tr>
         <tr><td>− Gastos pagados en efectivo</td><td class="r num amt-out">${money(c.g.efectivo)}</td></tr>
         <tr><td>− Gastos pagados por transferencia</td><td class="r num amt-out">${money(c.g.transferencia)}</td></tr>
         <tr class="tot"><td>Total según el sistema</td><td class="r num">${money(c.total)}</td></tr>
+        ${c.v.cc?`<tr><td class="hint">Vendido a cuenta corriente (no entra a la caja)</td><td class="r num hint">${money(c.v.cc)}</td></tr>`:""}
       </tbody></table>
     </div>
     <div class="card">
@@ -1468,6 +1498,92 @@ function bindHist(){
 
 /* ---------- Gastos ---------- */
 let gFilter=null;
+/* ---------- Cuentas corrientes ---------- */
+const accBal = a=>a.moves.reduce((s,m)=>m.deleted?s:s+(m.type==="cargo"?m.amount:-m.amount),0);
+const findAcc = n=>{const k=String(n||"").trim().toLowerCase(); return k?(state.accounts||[]).find(a=>!a.closed&&a.name.trim().toLowerCase()===k):null;};
+function newAcc(name){const a={id:uid(),name:name.trim(),created:Date.now(),moves:[]};(state.accounts=state.accounts||[]).push(a);return a;}
+let accSel=null, accQ="";
+function renderCuentas(){
+  const A=(state.accounts||[]).filter(a=>!a.closed);
+  const a=accSel?A.find(x=>x.id===accSel):null;
+  const page=$("#cuentasPage");
+  if(!a){
+    accSel=null;
+    const q=accQ.trim().toLowerCase();
+    const L=A.filter(x=>!q||x.name.toLowerCase().includes(q)).sort((x,y)=>accBal(y)-accBal(x)||x.name.localeCompare(y.name));
+    const deben=A.filter(x=>accBal(x)>0);
+    page.innerHTML=`
+      <h2>Cuentas corrientes</h2>
+      <div class="tiles">
+        <div class="tile main"><span>Total que te deben</span><b class="num">${money(deben.reduce((s,x)=>s+accBal(x),0))}</b></div>
+        <div class="tile"><span>Personas que deben</span><b class="num">${deben.length}</b></div>
+        <div class="tile"><span>Cuentas</span><b class="num">${A.length}</b></div>
+      </div>
+      <div class="card"><h3>Nueva cuenta</h3>
+        <form class="accform" id="accNew"><input id="accName" placeholder="Nombre de la persona" required><button class="btn primary" type="submit">Crear cuenta</button></form>
+        <p class="hint" style="padding:0 16px 14px">También podés cobrar una mesa con <b>Cuenta corriente</b>: se anota sola a nombre de la persona.</p></div>
+      <div class="card"><h3>Cuentas <span class="spacer"></span><input id="accQ" placeholder="Buscar nombre…" value="${esc(accQ)}" style="max-width:220px"></h3>
+        <table class="list"><thead><tr><th>Nombre</th><th>Último movimiento</th><th class="r">Saldo</th><th></th></tr></thead><tbody>
+        ${L.length?L.map(x=>{const b=accBal(x);const lm=x.moves.filter(m=>!m.deleted).slice(-1)[0];return `<tr class="accrow" data-acc="${x.id}">
+          <td><b>${esc(x.name)}</b></td><td class="hint">${lm?ddmmyyyy(lm.at)+" · "+(lm.type==="cargo"?"Fiado ":"Pagó ")+money(lm.amount):"Sin movimientos"}</td>
+          <td class="r num"><b style="color:${b>0?"var(--bad)":b<0?"var(--ok)":"var(--muted)"}">${b>0?"Debe "+money(b):b<0?"A favor "+money(-b):"Al día"}</b></td>
+          <td class="r"><button class="btn small" data-acc="${x.id}">Abrir</button></td></tr>`;}).join(""):`<tr><td colspan="4" class="empty-row">${A.length?"No hay cuentas con ese nombre.":"Todavía no hay cuentas corrientes."}</td></tr>`}
+        </tbody></table></div>`;
+    $("#accNew").onsubmit=e=>{e.preventDefault();const n=$("#accName").value.trim();if(!n)return;
+      if(findAcc(n)){toast("Ya existe una cuenta con ese nombre");return;}
+      const x=newAcc(n);save();accSel=x.id;renderCuentas();toast("Cuenta creada");};
+    const qi=$("#accQ"); qi.oninput=()=>{accQ=qi.value;const pos=qi.selectionStart;renderCuentas();const n=$("#accQ");n.focus();n.setSelectionRange(pos,pos);};
+    document.querySelectorAll("[data-acc]").forEach(el=>el.onclick=()=>{accSel=el.dataset.acc;renderCuentas();});
+    return;
+  }
+  const b=accBal(a); let run=0;
+  const rows=a.moves.map(m=>{if(!m.deleted) run+=m.type==="cargo"?m.amount:-m.amount; return {m,run};}).reverse();
+  page.innerHTML=`
+    <div class="fhead"><h2>${esc(a.name)}</h2><button class="btn" id="accBack">← Todas las cuentas</button></div>
+    <div class="tiles">
+      <div class="tile main"><span>Saldo</span><b class="num" style="color:${b>0?"#ffd6cf":"inherit"}">${b>0?"Debe "+money(b):b<0?"A favor "+money(-b):"Al día"}</b></div>
+      <div class="tile"><span>Total fiado</span><b class="num">${money(a.moves.filter(m=>!m.deleted&&m.type==="cargo").reduce((s,m)=>s+m.amount,0))}</b></div>
+      <div class="tile"><span>Total pagado</span><b class="num">${money(a.moves.filter(m=>!m.deleted&&m.type==="pago").reduce((s,m)=>s+m.amount,0))}</b></div>
+    </div>
+    <div class="accgrid">
+      <div class="card"><h3>➕ Agregar deuda</h3>
+        <form class="accmov" id="accCargo">
+          <label>Importe<input id="cgAmt" type="number" min="0" step="any" placeholder="$ 0" required></label>
+          <label>Detalle<input id="cgNote" placeholder="Ej: 2 cafés y medialunas"></label>
+          <label>¿Quién lo anota?<input id="cgBy" placeholder="Nombre" required></label>
+          <button class="btn primary" type="submit">Sumar a la cuenta</button></form></div>
+      <div class="card"><h3>➖ Registrar pago</h3>
+        <form class="accmov" id="accPago">
+          <label>Importe<input id="pgAmt" type="number" min="0" step="any" placeholder="$ 0" required></label>
+          <label>Medio de pago<select id="pgMethod">${METHODS.map(m=>`<option>${m}</option>`).join("")}</select></label>
+          <label>¿Quién lo cobra?<input id="pgBy" placeholder="Nombre" required></label>
+          ${b>0?`<button class="btn small" type="button" id="pgAll">Paga todo (${money(b)})</button>`:""}
+          <button class="btn primary" type="submit" style="background:var(--ok);border-color:var(--ok)">Restar de la cuenta</button></form>
+        <p class="hint" style="padding:0 16px 14px">El pago entra en el arqueo de caja del día.</p></div>
+    </div>
+    <div class="card"><h3>Movimientos <span class="spacer"></span>${b===0?`<button class="btn small" id="accClose">Borrar cuenta</button>`:""}</h3>
+      <table class="list"><thead><tr><th>Fecha</th><th>Movimiento</th><th>Detalle</th><th>Quién</th><th class="r">Importe</th><th class="r">Saldo</th><th></th></tr></thead><tbody>
+      ${rows.length?rows.map(({m,run})=>`<tr class="${m.deleted?"deleted":""}">
+        <td class="num" style="white-space:nowrap">${ddmmyyyy(m.at)} ${hhmm(m.at)}</td>
+        <td><span class="pill ${m.type==="cargo"?"Cuentacorriente":"Efectivo"}">${m.type==="cargo"?"Fiado":"Pagó"+(m.method?" · "+esc(m.method):"")}</span></td>
+        <td>${esc(m.note||"—")}</td><td>${esc(m.by||"—")}</td>
+        <td class="r num"><b style="color:${m.type==="cargo"?"var(--bad)":"var(--ok)"}">${m.type==="cargo"?"+":"−"} ${money(m.amount)}</b></td>
+        <td class="r num">${m.deleted?"":money(run)}</td>
+        <td class="r">${m.deleted?`<span class="delflag">Borrado</span>`:`<button class="del" data-mdel="${m.id}" style="color:var(--bad);font-weight:700">Borrar</button>`}</td></tr>
+        ${m.deleted?delNote(m.deleted,7):""}`).join(""):`<tr><td colspan="7" class="empty-row">Sin movimientos todavía.</td></tr>`}
+      </tbody></table></div>`;
+  $("#accBack").onclick=()=>{accSel=null;renderCuentas();};
+  const add=(type,amtSel,bySel,extra)=>{const amount=parseFloat($(amtSel).value);if(!(amount>0)){toast("Poné un importe mayor a 0");return;}
+    const by=$(bySel).value.trim(); if(!by){$(bySel).style.borderColor="var(--bad)";$(bySel).focus();return;}
+    a.moves.push(Object.assign({id:uid(),at:Date.now(),type,amount,by},extra));save();renderCuentas();
+    toast(type==="cargo"?"Sumado "+money(amount)+" a "+a.name:"Pago de "+money(amount)+" registrado");};
+  $("#accCargo").onsubmit=e=>{e.preventDefault();add("cargo","#cgAmt","#cgBy",{note:$("#cgNote").value.trim()});};
+  $("#accPago").onsubmit=e=>{e.preventDefault();add("pago","#pgAmt","#pgBy",{method:$("#pgMethod").value,note:"Pago"});};
+  const pa=$("#pgAll"); if(pa) pa.onclick=()=>{$("#pgAmt").value=b;$("#pgBy").focus();};
+  document.querySelectorAll("[data-mdel]").forEach(btn=>btn.onclick=()=>{const m=a.moves.find(x=>x.id===btn.dataset.mdel);
+    reasonBox("¿Borrar este movimiento?",ddmmyyyy(m.at)+" · "+(m.type==="cargo"?"Fiado":"Pagó")+" "+money(m.amount),(reason,by)=>{m.deleted={at:Date.now(),reason,by};save();renderCuentas();toast("Movimiento borrado");});});
+  const cl=$("#accClose"); if(cl) cl.onclick=()=>confirmBox("¿Borrar la cuenta de "+a.name+"?","Está al día. Deja de aparecer en la lista (los movimientos quedan guardados en la copia de seguridad).","Borrar cuenta",()=>{a.closed=Date.now();accSel=null;save();renderCuentas();toast("Cuenta borrada");});
+}
 function renderGastos(){
   const E=state.expenses;
   const months=[...new Set(E.map(g=>g.date.slice(0,7)).concat(todayISO().slice(0,7)))].sort().reverse();

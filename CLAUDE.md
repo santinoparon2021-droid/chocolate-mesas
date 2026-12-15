@@ -26,7 +26,7 @@ Barra de arriba: **Mesas · Ventas del día · 🔒 Finanzas · 🔒 Productos**
    - **Opciones** (▾): Café doble (Tirada en el jarro / Café con leche), Café especial (Pistachio / Caramelo / Avellana), Pastelito (Batata / Membrillo).
    - **Por kilo** (mostrador): Criollo, Pan y Pan integral. Pide los gramos y calcula el precio. "Factura (por unidad)" tiene un tope de 12.
    - **No hay comanda**: solo se imprime el **ticket al cobrar**.
-   - Formas de pago: **Efectivo** y **Transferencia** (Mercado Pago se sacó).
+   - Formas de pago al cobrar: **Efectivo**, **Transferencia** y **Cuenta corriente** (`PAY_METHODS`; Mercado Pago se sacó). Con Cuenta corriente pide **a nombre de quién** (con autocompletar de las cuentas existentes). Si el nombre no existe, crea la cuenta. Anota un movimiento "Fiado" con la mesa y los productos, y el ticket sale con "A nombre de". Gastos y movimientos siguen usando `METHODS` (sin cuenta corriente).
    - **Anular** pide el motivo: Error de registro, Falta de producto, Cambio del cliente u Otro (con comentario obligatorio).
 
 2. **Ventas del día** (subpestañas)
@@ -35,6 +35,9 @@ Barra de arriba: **Mesas · Ventas del día · 🔒 Finanzas · 🔒 Productos**
    - **Gastos** (libre): fecha, nombre, importe, medio de pago y "Usar en el arqueo".
    - **🔒 Ventas**: cobros del día, más vendidos, pedidos anulados, "Copiar para la planilla", CSV y **Cerrar el día** (pasa las ventas a `archive`, que usa Finanzas).
    - **🔒 Movimientos de caja**: persona, importe, ingreso o egreso, comentario y "Usar en el arqueo".
+   - **Cuentas corrientes** (libre, sin contraseña): lista con el saldo de cada persona (rojo = debe), el total que te deben y un buscador. Se puede crear una cuenta a mano. Al abrir una cuenta: **➕ Agregar deuda** (importe, detalle, quién) y **➖ Registrar pago** (importe, Efectivo/Transferencia, quién, botón "Paga todo"), más la lista de movimientos con el saldo de cada momento. Borrar un movimiento pide el motivo y lo deja tachado. Una cuenta se puede borrar solo si está al día (`closed`).
+     - Datos: `state.accounts = [{id, name, created, closed?, moves:[{id, at, type:"cargo"|"pago", amount, note, by, method?, saleId?, deleted?}]}]`, saldo = `accBal`.
+     - **Arqueo**: lo vendido a cuenta corriente **no entra a la caja** (se muestra aparte, informativo). Los **pagos** de cuentas sí entran, en efectivo o en transferencia según el medio (`ccp` en `shiftCalc`). En Ventas aparece la tarjeta "A cuenta corriente".
    - En gastos y movimientos, **borrar no elimina el registro**: pide un motivo y lo deja tachado en gris, con quién lo borró y cuándo. Deja de contar en los totales.
 
 3. **🔒 Finanzas**: período (Hoy, 7 días, 30 días, Este mes, Todo), ventas, costo, ganancia, margen, gastos, resultado, ventas por día, lo más vendido, rentabilidad por producto y combos que rinden más y menos. Para la rentabilidad hace falta el **costo** de cada producto (todavía no están cargados).
@@ -56,7 +59,7 @@ Barra de arriba: **Mesas · Ventas del día · 🔒 Finanzas · 🔒 Productos**
 - Es una protección simple, del lado del navegador: alcanza para las empleadas, pero no es seguridad real.
 
 ## Datos (localStorage `chocolate-mesas-v1`)
-`products`, `productsVersion`, `orders` (mesas abiertas), `stock`, `prodLog`, `sales` (cobros del día), `archive` (ventas de días cerrados), `expenses`, `moves`, `shift` (caja abierta), `arqueos`, `anulados`, `settings`.
+`products`, `productsVersion`, `orders` (mesas abiertas), `stock`, `prodLog`, `accounts`, `sales` (cobros del día), `archive` (ventas de días cerrados), `expenses`, `moves`, `shift` (caja abierta), `arqueos`, `anulados`, `settings`.
 - **Cambiar la lista de productos de fábrica**: editar `SEED_SALON` / `SEED_MOSTRADOR` y **subir `PRODUCTS_VERSION`** (hoy es 2). Al abrir, reemplaza los productos guardados sin tocar ventas, gastos ni arqueos.
 - Si se agregan campos nuevos al estado, ponerlos en `fresh()`: `load()` mezcla lo guardado con esos valores por defecto.
 
