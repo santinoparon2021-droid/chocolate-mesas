@@ -668,7 +668,17 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); addPromos(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); linkStock(); syncStock();
+/* Una sola vez: costos que pasó Santino (solo completa los que no tienen costo cargado) */
+function addCostos(){
+  if(state.settings.costos1) return;
+  const C={"licuado banana":1528,"licuado durazno mango":1528,"licuado mix frutos del bosque":1528,"licuado frutilla":1528,
+    "limonada menta jengibre":2266,"mafalda":1500,"licuado + carlitos":3528,"licuado + mafalda":3028,"licuado + galletas big":2528};
+  const done=[];
+  state.products.forEach(p=>{const c=C[p.name.trim().toLowerCase()]; if(c!=null&&(p.cost==null||p.cost==="")){p.cost=c; if(!done.includes(p.name))done.push(p.name);}});
+  if(done.length)(state.prodLog=state.prodLog||[]).push({at:Date.now(),by:"Sistema",what:"Cargó costos: "+done.join(", ")});
+  state.settings.costos1=true; save();
+}
 /* Una sola vez: promos del salón. "pick" = la bebida que se elige y de la que se descuenta el stock */
 function addPromos(){
   if(state.settings.promos) return;
