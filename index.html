@@ -668,7 +668,22 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); linkStock(); syncStock();
+/* Una sola vez: Heineken a $6.500 en salón y se agrega Stella Artois ($4.500, costo $2.875), también en la promo de cerveza */
+function cervezas3(){
+  if(state.settings.cervezas3) return;
+  const log=[];
+  state.products.forEach(p=>{if((p.list||"salon")==="salon"&&p.name.trim().toLowerCase()==="heineken"&&p.price!==6500){log.push("Precio de Heineken (Salón): $"+p.price+" → $6500");p.price=6500;}});
+  if(!state.products.some(p=>(p.list||"salon")==="salon"&&p.name.trim().toLowerCase()==="stella artois")){
+    const ref=state.products.find(p=>(p.list||"salon")==="salon"&&/^(heineken|brahma|estrella galicia)$/i.test(p.name.trim()));
+    const st={id:uid(),list:"salon",name:"Stella Artois",cat:ref?ref.cat:"Bebidas frías",price:4500,cost:2875,unit:"u",opts:null,max:null,useStock:!!(ref&&ref.useStock)};
+    if(ref){const i=state.products.indexOf(ref);state.products.splice(i+1,0,st);} else state.products.push(st);
+    log.push("Agregó Stella Artois (Salón, $4500, costo $2875)");
+  }
+  state.products.forEach(p=>{if(Array.isArray(p.pick)&&p.name.toLowerCase().startsWith("cerveza")&&!p.pick.includes("Stella Artois")){p.pick.push("Stella Artois");log.push("Stella Artois agregada a "+p.name);}});
+  if(log.length)(state.prodLog=state.prodLog||[]).push({at:Date.now(),by:"Sistema",what:log.join(" · ")});
+  state.settings.cervezas3=true; save();
+}
 /* Una sola vez: costos de cervezas y costo base de cada promo (lo que cuesta sin la bebida elegida) */
 function addCostos2(){
   if(state.settings.costos2) return;
