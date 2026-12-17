@@ -669,7 +669,17 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); sinHeinekenPromo(); ocultarPromos(); activarPromos(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); sinHeinekenPromo(); ocultarPromos(); activarPromos(); promosLimonada(); linkStock(); syncStock();
+/* Una sola vez: las mismas promos del licuado pero con limonada (se elige el sabor) */
+function promosLimonada(){
+  if(state.settings.promosLimonada) return;
+  const P=[["Limonada + Carlitos",7500,2000],["Limonada + Mafalda",7000,1500],["Limonada + Galletas Big",5500,1000]];
+  const done=[];
+  P.forEach(([n,price,base])=>{if(!state.products.some(p=>(p.list||"salon")==="salon"&&p.name.toLowerCase()===n.toLowerCase())){
+    state.products.push({id:uid(),list:"salon",name:n,cat:"Combos especiales",price,unit:"u",opts:null,max:null,pick:"Limonada ",pickCostBase:base,color:"#d4547a"}); done.push(n);}});
+  if(done.length)(state.prodLog=state.prodLog||[]).push({at:Date.now(),by:"Sistema",what:"Agregó promos: "+done.join(", ")});
+  state.settings.promosLimonada=true; save();
+}
 /* Una sola vez: Santino aprobó las promos. Van a Combos especiales, visibles y con su propio color (p.color) */
 function activarPromos(){
   if(state.settings.promosActivas) return;
