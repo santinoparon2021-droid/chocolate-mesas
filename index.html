@@ -668,7 +668,18 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); linkStock(); syncStock();
+/* Una sola vez: costos de cervezas y costo base de cada promo (lo que cuesta sin la bebida elegida) */
+function addCostos2(){
+  if(state.settings.costos2) return;
+  const C={"heineken":4700,"brahma":1791,"estrella galicia":3000}; const B={"cerveza + carlitos":2000,"licuado + carlitos":2000,"licuado + mafalda":1500,"licuado + galletas big":1000};
+  const done=[];
+  state.products.forEach(p=>{const k=p.name.trim().toLowerCase();
+    if(C[k]!=null&&(p.cost==null||p.cost==="")){p.cost=C[k]; if(!done.includes(p.name))done.push(p.name);}
+    if(B[k]!=null&&p.pick){p.pickCostBase=B[k];}});
+  if(done.length)(state.prodLog=state.prodLog||[]).push({at:Date.now(),by:"Sistema",what:"Cargó costos: "+done.join(", ")});
+  state.settings.costos2=true; save();
+}
 /* Una sola vez: precios nuevos de las promos de licuado que pidió Santino */
 function promoPrecios2(){
   if(state.settings.promoPrecio2) return;
@@ -1001,7 +1012,9 @@ function pushLine(pr,name,sopt){
   if(!o||!o.items.length){o=state.orders[ui.sel]={openedAt:Date.now(),items:[],note:""};}
   const line=o.items.find(i=>i.pid===pr.id&&i.price===pr.price&&i.name===name&&!i.kg);
   if(line){ if(pr.max&&line.qty>=pr.max){toast("Máximo "+pr.max+" por pedido");return;} line.qty++; }
-  else o.items.push({pid:pr.id,name,price:pr.price,cost:pr.cost,cat:pr.cat,qty:1,sent:0,max:pr.max||null,sopt:sopt||undefined});
+  let cost=pr.cost;
+  if(sopt&&pr.pickCostBase!=null){const sp=pickProd(sopt); if(sp&&sp.cost!=null&&sp.cost!=="") cost=pr.pickCostBase+sp.cost;}
+  if(!line) o.items.push({pid:pr.id,name,price:pr.price,cost,cat:pr.cat,qty:1,sent:0,max:pr.max||null,sopt:sopt||undefined});
   save();render();
 }
 function askOption(pr,cb){
