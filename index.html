@@ -669,7 +669,15 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); sinHeinekenPromo(); ocultarPromos(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); sinHeinekenPromo(); ocultarPromos(); activarPromos(); linkStock(); syncStock();
+/* Una sola vez: Santino aprobó las promos. Van a Combos especiales, visibles y con su propio color (p.color) */
+function activarPromos(){
+  if(state.settings.promosActivas) return;
+  let n=0; state.products.forEach(p=>{if(p.cat==="Promos"&&p.pick){delete p.hidden; p.cat="Combos especiales"; p.color="#d4547a"; n++;}});
+  state.settings.promosActivas=true;
+  if(n)(state.prodLog=state.prodLog||[]).push({at:Date.now(),by:"Sistema",what:"Promos aprobadas: pasan a Combos especiales y se muestran en Mesas ("+n+")"});
+  save();
+}
 /* Una sola vez: las promos quedan ocultas en Mesas hasta que Santino las apruebe (p.hidden) */
 function ocultarPromos(){
   if(state.settings.promosOcultas) return;
@@ -937,7 +945,7 @@ function renderFloor(){
 function prodBtn(pr,label){
   const av=pr.useStock?availOf(pr):null;
   const st=av===null?"":av<=0?`<em class="stk out">Agotado</em>`:`<em class="stk ${av<=3?"low":""}">Quedan ${av}</em>`;
-  return `<button class="prod ${pr.unit==="kg"?"kg":""} ${av!==null&&av<=0?"agotado":""}" data-add="${pr.id}" style="--cc:${catColor(pr.cat)}"><b>${esc(label||pr.name)}${(pr.opts&&pr.opts.length)||pr.pick?" ▾":""}</b><span class="num">${money(pr.price)}${pr.unit==="kg"?" /kg":""}${pr.max?" · hasta "+pr.max:""}</span>${st}</button>`;
+  return `<button class="prod ${pr.unit==="kg"?"kg":""} ${av!==null&&av<=0?"agotado":""}" data-add="${pr.id}" style="--cc:${pr.color||catColor(pr.cat)}"><b>${esc(label||pr.name)}${(pr.opts&&pr.opts.length)||pr.pick?" ▾":""}</b><span class="num">${money(pr.price)}${pr.unit==="kg"?" /kg":""}${pr.max?" · hasta "+pr.max:""}</span>${st}</button>`;
 }
 const SOLO_NAMES={chico:"Café chico",jarro:"Café jarro",ccl:"Café con leche"};
 function comboMatrix(list){
@@ -955,7 +963,7 @@ function comboMatrix(list){
     ${other.length?`<div class="prods">${other.map(p=>prodBtn(p)).join("")}</div>`:""}`;
 }
 function catSection(cat,list){
-  const isMatrix=list.filter(p=>p.name.includes(" + ")).length>=4;
+  const isMatrix=list.filter(p=>!p.pick&&p.name.includes(" + ")).length>=4;
   return `<section class="pgroup" style="--cc:${catColor(cat)}"><h4>${esc(cat)} <span>${list.length}</span></h4>${isMatrix?comboMatrix(list):`<div class="prods">${list.map(p=>prodBtn(p)).join("")}</div>`}</section>`;
 }
 function catalogHTML(LP,prods,q){
