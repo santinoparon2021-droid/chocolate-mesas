@@ -193,6 +193,7 @@ table.list .r{text-align:right}
 .prodtable .del{font-size:15px;width:30px;height:30px;padding:0;border:1.5px solid var(--bad-soft);border-radius:8px;margin-left:4px;vertical-align:middle}
 .mv button{width:30px;height:30px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);font-size:12px;cursor:pointer;margin-right:3px;color:var(--cocoa)}
 .mv button:hover{border-color:var(--accent);color:var(--accent)}
+.hidtag{display:block;margin-top:4px;font-size:11.5px;font-weight:800;color:#8a5a00;background:#fdf0d5;border:1px solid #e0b04a;border-radius:6px;padding:2px 6px;cursor:pointer}
 .grip{cursor:grab;font-size:18px;color:var(--muted);margin-right:6px;vertical-align:middle;user-select:none}
 tr[data-row].dragging{opacity:.4}
 tr.dropover td{box-shadow:inset 0 3px 0 var(--accent)}
@@ -668,7 +669,13 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); sinHeinekenPromo(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); sinHeinekenPromo(); ocultarPromos(); linkStock(); syncStock();
+/* Una sola vez: las promos quedan ocultas en Mesas hasta que Santino las apruebe (p.hidden) */
+function ocultarPromos(){
+  if(state.settings.promosOcultas) return;
+  state.products.forEach(p=>{if(p.cat==="Promos"&&p.pick) p.hidden=true;});
+  state.settings.promosOcultas=true; save();
+}
 /* Una sola vez: la Heineken sale de la promo de cerveza (dejaba poca ganancia) */
 function sinHeinekenPromo(){
   if(state.settings.sinHeinekenPromo) return;
@@ -961,7 +968,7 @@ function renderPanel(){
   if(!ui.sel){p.innerHTML=`<div class="panel-empty">Tocá una mesa o el mostrador<br>para empezar a cargar el pedido.</div>`;return;}
   const t=tableById(ui.sel), o=state.orders[ui.sel];
   const items=o?o.items:[];
-  const LP=state.products.filter(p=>(p.list||"salon")===listOf(ui.sel));
+  const LP=state.products.filter(p=>(p.list||"salon")===listOf(ui.sel)&&!p.hidden);
   const cats=["Todos",...catsOf(LP)];
   if(!cats.includes(ui.cat)) ui.cat="Todos";
   const q=ui.q.trim().toLowerCase();
@@ -1826,7 +1833,7 @@ function renderProductos(){
       <table class="list prodtable"><thead><tr><th>Orden · Borrar</th><th>Producto</th><th>Precio</th><th>Stock</th><th>Categoría</th><th>Se vende por</th><th>Costo</th><th>Margen</th><th>Opciones</th></tr></thead><tbody>
       ${cats.map(c=>`<tr class="catrow" style="--cc:${catColor(c)}" data-dropcat="${esc(c)}"><td colspan="9"><span class="mv"><button data-mc="${esc(c)}" data-d="-1" aria-label="Subir categoría ${esc(c)}" title="Subir categoría">▲</button><button data-mc="${esc(c)}" data-d="1" aria-label="Bajar categoría ${esc(c)}" title="Bajar categoría">▼</button></span> ${esc(c)}</td></tr>`+LP.filter(p=>p.cat===c).map(p=>`<tr data-row="${p.id}">
         <td class="mv" style="white-space:nowrap"><span class="grip" title="Arrastrá para mover">⠿</span><button data-mv="${p.id}" data-d="-1" aria-label="Subir ${esc(p.name)}">▲</button><button data-mv="${p.id}" data-d="1" aria-label="Bajar ${esc(p.name)}">▼</button><button class="del" data-del="${p.id}" aria-label="Borrar ${esc(p.name)}" title="Borrar">✕</button></td>
-        <td><input value="${esc(p.name)}" data-f="name" data-id="${p.id}" aria-label="Nombre" style="min-width:128px"></td>
+        <td><input value="${esc(p.name)}" data-f="name" data-id="${p.id}" aria-label="Nombre" style="min-width:128px">${p.hidden?`<button class="hidtag" data-show="${p.id}" title="No aparece en Mesas. Tocá para mostrarlo">🙈 Oculto · mostrar</button>`:""}</td>
         <td><input type="number" min="0" value="${p.price}" data-f="price" data-id="${p.id}" aria-label="Precio" class="num" style="min-width:78px"></td>
         <td style="text-align:center"><input type="checkbox" data-us="${p.id}" ${p.useStock?"checked":""} aria-label="Controlar stock de ${esc(p.name)}" style="width:22px;height:22px"></td>
         <td><input value="${esc(p.cat)}" data-f="cat" data-id="${p.id}" list="catlist" aria-label="Categoría" style="min-width:95px"></td>
@@ -1906,6 +1913,8 @@ function renderProductos(){
     let j=i+d; while(j>=0&&j<P.length&&!(P[j].list===p.list&&P[j].cat===p.cat)) j+=d;
     if(j<0||j>=P.length){toast(d<0?"Ya está primero":"Ya está último");return;}
     P[i]=P[j]; P[j]=p; plog("Movió "+p.name+" ("+(p.list==="mostrador"?"Mostrador":"Salón")+") "+(d<0?"arriba":"abajo")); save(); renderProductos();};
+  document.querySelectorAll("[data-show]").forEach(b=>b.onclick=()=>{const p=state.products.find(x=>x.id===b.dataset.show); if(!p) return;
+    confirmBox("¿Mostrar "+p.name+" en Mesas?","Va a aparecer para cargar y vender.","Mostrar",()=>{delete p.hidden; plog("Mostró en Mesas "+p.name); save(); renderProductos(); toast(p.name+" ya aparece en Mesas");});});
   document.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>moveProd(b.dataset.mv,+b.dataset.d));
   document.querySelectorAll("[data-mc]").forEach(b=>b.onclick=()=>{
     const order=catsOf(state.products), c=b.dataset.mc, i=order.indexOf(c), j=i+(+b.dataset.d);
