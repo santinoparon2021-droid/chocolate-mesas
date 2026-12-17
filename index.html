@@ -669,7 +669,15 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); sinHeinekenPromo(); ocultarPromos(); activarPromos(); promosLimonada(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); sinHeinekenPromo(); ocultarPromos(); activarPromos(); promosLimonada(); ocultarGalletas(); linkStock(); syncStock();
+/* Una sola vez: oculta las promos con Galletas Big hasta que lleguen las galletas (se muestran desde Productos: "🙈 Oculto · mostrar") */
+function ocultarGalletas(){
+  if(state.settings.galletasOcultas) return;
+  const done=[];
+  state.products.forEach(p=>{if(p.pick&&/galletas big/i.test(p.name)&&!p.hidden){p.hidden=true; done.push(p.name);}});
+  if(done.length)(state.prodLog=state.prodLog||[]).push({at:Date.now(),by:"Sistema",what:"Ocultó hasta tener galletas: "+done.join(", ")});
+  state.settings.galletasOcultas=true; save();
+}
 /* Una sola vez: las mismas promos del licuado pero con limonada (se elige el sabor) */
 function promosLimonada(){
   if(state.settings.promosLimonada) return;
