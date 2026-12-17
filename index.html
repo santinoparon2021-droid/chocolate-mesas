@@ -668,7 +668,15 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); linkStock(); syncStock();
+/* Una sola vez: precios nuevos de las promos de licuado que pidió Santino */
+function promoPrecios2(){
+  if(state.settings.promoPrecio2) return;
+  const P={"licuado + carlitos":7500,"licuado + mafalda":7000,"licuado + galletas big":5500}; const done=[];
+  state.products.forEach(p=>{const v=P[p.name.trim().toLowerCase()]; if(v&&p.price!==v){done.push(p.name+": $"+p.price+" → $"+v); p.price=v;}});
+  if(done.length)(state.prodLog=state.prodLog||[]).push({at:Date.now(),by:"Sistema",what:"Precios de promos: "+done.join(" · ")});
+  state.settings.promoPrecio2=true; save();
+}
 /* Una sola vez: costos que pasó Santino (solo completa los que no tienen costo cargado) */
 function addCostos(){
   if(state.settings.costos1) return;
