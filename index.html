@@ -668,7 +668,15 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); linkStock(); syncStock();
+/* Una sola vez: promos del salón. "pick" = la bebida que se elige y de la que se descuenta el stock */
+function addPromos(){
+  if(state.settings.promos) return;
+  const P=[["Cerveza + Carlitos",7500,["Estrella Galicia","Heineken","Brahma"]],["Licuado + Carlitos",7000,"Licuado "],["Licuado + Mafalda",6500,"Licuado "],["Licuado + Galletas Big",5000,"Licuado "]];
+  P.forEach(([n,price,pick])=>{if(!state.products.some(p=>p.list==="salon"&&p.name.toLowerCase()===n.toLowerCase()))
+    state.products.push({id:uid(),list:"salon",name:n,cat:"Promos",price,unit:"u",opts:null,max:null,pick});});
+  state.settings.promos=true; save();
+}
 /* Salón y Mostrador comparten el stock: si un producto cuenta stock, todos los que tienen su mismo nombre de stock también */
 function syncStock(){const on=new Set(state.products.filter(p=>p.useStock).map(p=>(p.sk||p.name).trim().toLowerCase()));let ch=false;
   state.products.forEach(p=>{const k=(p.sk||p.name).trim().toLowerCase();if(on.has(k)&&!p.useStock){p.useStock=true;ch=true;}});if(ch)save();}
@@ -722,7 +730,7 @@ function load(){
     const raw = localStorage.getItem(KEY);
     if(raw){const s=JSON.parse(raw); if(s && s.products){
       const st=Object.assign(fresh(),s);
-      if(s.productsVersion!==PRODUCTS_VERSION){st.products=seedProducts();st.productsVersion=PRODUCTS_VERSION;st.settings=Object.assign({},st.settings,{jugos:false,jugosPrecio:true,solos:false});}
+      if(s.productsVersion!==PRODUCTS_VERSION){st.products=seedProducts();st.productsVersion=PRODUCTS_VERSION;st.settings=Object.assign({},st.settings,{jugos:false,jugosPrecio:true,solos:false,promos:false});}
       return st;}}
   }catch(e){}
   return fresh();
@@ -743,8 +751,8 @@ const MONTHS=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto",
 const fmtKg = kg=>kg<1?Math.round(kg*1000)+" g":kg.toLocaleString("es-AR",{minimumFractionDigits:3,maximumFractionDigits:3})+" kg";
 const dispName = i=>i.kg?i.name+" ("+fmtKg(i.kg)+")":i.name;
 const listOf = tid=>tid==="M"?"mostrador":"salon";
-const CAT_ORDER = ["Combos","Combos especiales","Panificaciones","Bebidas frías","Bebidas calientes","Por kilo","Café para llevar","Comida","Bolsas","Bebida fría"];
-const CAT_COLORS={"combos":"#b8692c","combos especiales":"#8a4fb0","panificaciones":"#d99a14","por kilo":"#d99a14","bebidas calientes":"#c0392b","café para llevar":"#c0392b","bebidas frías":"#2d7fc4","bebida fría":"#2d7fc4","comida":"#3f9142","bolsas":"#7b7b7b"};
+const CAT_ORDER = ["Combos","Combos especiales","Promos","Panificaciones","Bebidas frías","Bebidas calientes","Por kilo","Café para llevar","Comida","Bolsas","Bebida fría"];
+const CAT_COLORS={"combos":"#b8692c","combos especiales":"#8a4fb0","promos":"#d4547a","panificaciones":"#d99a14","por kilo":"#d99a14","bebidas calientes":"#c0392b","café para llevar":"#c0392b","bebidas frías":"#2d7fc4","bebida fría":"#2d7fc4","comida":"#3f9142","bolsas":"#7b7b7b"};
 const EXTRA_COLORS=["#d4547a","#1f9e95","#6d6fd1","#8c6d3f"];
 const catColor = c=>{const k=String(c||"").trim().toLowerCase(); if(CAT_COLORS[k]) return CAT_COLORS[k]; let h=0; for(const ch of k) h=(h*31+ch.charCodeAt(0))>>>0; return EXTRA_COLORS[h%EXTRA_COLORS.length];};
 const catsOf = arr=>{const u=[...new Set(arr.map(p=>p.cat))];const CO=(typeof state!=="undefined"&&state&&state.settings&&state.settings.catOrder)||[];const ix=c=>{const j=CO.indexOf(c);if(j>=0)return j;const i=CAT_ORDER.indexOf(c);return 1000+(i<0?99:i);};return u.sort((a,b)=>ix(a)-ix(b));};
@@ -754,7 +762,12 @@ const tableById = id=>TABLES.find(t=>t.id===id);
 /* Stock: se comparte por nombre entre Salón y Mostrador */
 const skey = p=>(p.sk||p.name).trim().toLowerCase();  // p.sk: nombre de stock compartido (si en la otra lista se llama distinto)
 const stockOf = p=>Math.max(0,(state.stock||{})[skey(p)]||0);
-function reservedOf(p){const k=skey(p);let n=0;Object.values(state.orders).forEach(o=>o.items.forEach(i=>{const q=state.products.find(x=>x.id===i.pid);if(q&&q.useStock&&skey(q)===k)n+=i.qty;}));return n;}
+/* Promos con "pick": la opción elegida es otro producto (ej: un licuado) y descuenta SU stock */
+const pickProd = n=>state.products.find(x=>(x.list||"salon")==="salon"&&x.name===n)||state.products.find(x=>x.name===n);
+const pickOpts = pr=>!pr.pick?[]:Array.isArray(pr.pick)?pr.pick.filter(n=>pickProd(n)):[...new Set(state.products.filter(x=>(x.list||"salon")===(pr.list||"salon")&&!ISCOMBO(x.cat)&&x.name.startsWith(pr.pick)).map(x=>x.name))];
+const pickLabel = (pr,n)=>typeof pr.pick==="string"&&n.startsWith(pr.pick)?n.slice(pr.pick.length):n;
+function reservedOf(p){const k=skey(p);let n=0;Object.values(state.orders).forEach(o=>o.items.forEach(i=>{const q=state.products.find(x=>x.id===i.pid);if(q&&q.useStock&&skey(q)===k)n+=i.qty;
+  if(i.sopt){const sp=pickProd(i.sopt);if(sp&&sp.useStock&&skey(sp)===k)n+=i.qty;}}));return n;}
 const availOf = p=>stockOf(p)-reservedOf(p);
 /* Historial de cambios en Productos (quién, cuándo, qué) */
 function plog(what){(state.prodLog=state.prodLog||[]).push({at:Date.now(),by:ui.who||"Sin nombre",what});if(state.prodLog.length>1000)state.prodLog=state.prodLog.slice(-1000);}
@@ -866,7 +879,7 @@ function renderFloor(){
 function prodBtn(pr,label){
   const av=pr.useStock?availOf(pr):null;
   const st=av===null?"":av<=0?`<em class="stk out">Agotado</em>`:`<em class="stk ${av<=3?"low":""}">Quedan ${av}</em>`;
-  return `<button class="prod ${pr.unit==="kg"?"kg":""} ${av!==null&&av<=0?"agotado":""}" data-add="${pr.id}" style="--cc:${catColor(pr.cat)}"><b>${esc(label||pr.name)}${pr.opts&&pr.opts.length?" ▾":""}</b><span class="num">${money(pr.price)}${pr.unit==="kg"?" /kg":""}${pr.max?" · hasta "+pr.max:""}</span>${st}</button>`;
+  return `<button class="prod ${pr.unit==="kg"?"kg":""} ${av!==null&&av<=0?"agotado":""}" data-add="${pr.id}" style="--cc:${catColor(pr.cat)}"><b>${esc(label||pr.name)}${(pr.opts&&pr.opts.length)||pr.pick?" ▾":""}</b><span class="num">${money(pr.price)}${pr.unit==="kg"?" /kg":""}${pr.max?" · hasta "+pr.max:""}</span>${st}</button>`;
 }
 const SOLO_NAMES={chico:"Café chico",jarro:"Café jarro",ccl:"Café con leche"};
 function comboMatrix(list){
@@ -952,15 +965,25 @@ function addItem(pid){
   if(!(pr.price>0)){toast(pr.name+" no tiene precio · cargalo en Productos");return;}
   if(noStock(pr)) return;
   if(pr.unit==="kg") return askWeight(pr);
+  if(pr.pick) return askPick(pr);
   if(pr.opts&&pr.opts.length) return askOption(pr,opt=>pushLine(pr,pr.name+" – "+opt));
   pushLine(pr,pr.name);
 }
-function pushLine(pr,name){
+function askPick(pr){
+  const N=pickOpts(pr); if(!N.length){toast("No hay opciones cargadas para "+pr.name);return;}
+  openModal(`<h3>${esc(pr.name)}</h3><p class="hint">${money(pr.price)} · Elegí ${Array.isArray(pr.pick)?"la cerveza":"el sabor"}</p>
+    <div class="optlist">${N.map((n,i)=>{const sp=pickProd(n);const av=sp&&sp.useStock?availOf(sp):null;
+      return `<button class="optbtn" data-pk="${i}" ${av!==null&&av<=0?"disabled style=\"opacity:.45\"":""}><span class="box"></span>${esc(pickLabel(pr,n))}${av===null?"":av<=0?" · Agotado":" · quedan "+av}</button>`;}).join("")}</div>
+    <div class="actions"><button class="btn full" id="oNo">Volver</button></div>`);
+  document.querySelectorAll("[data-pk]").forEach(b=>b.onclick=()=>{const n=N[+b.dataset.pk];const sp=pickProd(n);if(sp&&noStock(sp))return;closeModal();pushLine(pr,pr.name+" – "+pickLabel(pr,n),n);});
+  $("#oNo").onclick=closeModal;
+}
+function pushLine(pr,name,sopt){
   let o=state.orders[ui.sel];
   if(!o||!o.items.length){o=state.orders[ui.sel]={openedAt:Date.now(),items:[],note:""};}
   const line=o.items.find(i=>i.pid===pr.id&&i.price===pr.price&&i.name===name&&!i.kg);
   if(line){ if(pr.max&&line.qty>=pr.max){toast("Máximo "+pr.max+" por pedido");return;} line.qty++; }
-  else o.items.push({pid:pr.id,name,price:pr.price,cost:pr.cost,cat:pr.cat,qty:1,sent:0,max:pr.max||null});
+  else o.items.push({pid:pr.id,name,price:pr.price,cost:pr.cost,cat:pr.cat,qty:1,sent:0,max:pr.max||null,sopt:sopt||undefined});
   save();render();
 }
 function askOption(pr,cb){
@@ -1001,6 +1024,7 @@ function changeQty(idx,d){
   const o=state.orders[ui.sel]; const it=o.items[idx]; if(!it) return;
   if(d>0&&it.max&&it.qty>=it.max){toast("Máximo "+it.max+" por pedido");return;}
   if(d>0&&noStock(state.products.find(p=>p.id===it.pid))) return;
+  if(d>0&&it.sopt&&noStock(pickProd(it.sopt))) return;
   it.qty+=d;
   if(it.qty<=0) o.items.splice(idx,1); else if(it.sent>it.qty) it.sent=it.qty;
   if(!o.items.length) delete state.orders[ui.sel];
@@ -1128,7 +1152,8 @@ function openCobrar(){
         subtotal:sub,discount:ui.pay.discount||0,total,method:ui.pay.method,received:ui.pay.method==="Efectivo"&&rcv>=total?rcv:0};
       if(acc){sale.account=acc.name; acc.moves.push({id:uid(),at:sale.time,type:"cargo",amount:total,note:t.label+": "+sale.items.map(i=>i.qty+" "+dispName(i)).join(", "),by:"",saleId:sale.id});}
       state.sales.push(sale);
-      o.items.forEach(i=>{const q=state.products.find(x=>x.id===i.pid);if(q&&q.useStock){const k=skey(q);state.stock[k]=Math.max(0,(state.stock[k]||0)-i.qty);}});
+      o.items.forEach(i=>{const q=state.products.find(x=>x.id===i.pid);if(q&&q.useStock){const k=skey(q);state.stock[k]=Math.max(0,(state.stock[k]||0)-i.qty);}
+        if(i.sopt){const sp=pickProd(i.sopt);if(sp&&sp.useStock){const k=skey(sp);state.stock[k]=Math.max(0,(state.stock[k]||0)-i.qty);}}});
       delete state.orders[ui.sel];
       save();closeModal();
       if(ui.pay.print) printTicket(t.label,sale.items,sale.total,sale);
