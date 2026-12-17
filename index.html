@@ -668,7 +668,14 @@ const PAY_METHODS = METHODS.concat([CC]);
 const KEY = "chocolate-mesas-v1";
 
 /* ---------- Estado ---------- */
-let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); linkStock(); syncStock();
+let state = load(); addJugos(); addSolos(); addPromos(); addCostos(); promoPrecios2(); addCostos2(); cervezas3(); sinHeinekenPromo(); linkStock(); syncStock();
+/* Una sola vez: la Heineken sale de la promo de cerveza (dejaba poca ganancia) */
+function sinHeinekenPromo(){
+  if(state.settings.sinHeinekenPromo) return;
+  state.products.forEach(p=>{if(Array.isArray(p.pick)&&p.pick.some(n=>/^heineken$/i.test(n))){p.pick=p.pick.filter(n=>!/^heineken$/i.test(n));
+    (state.prodLog=state.prodLog||[]).push({at:Date.now(),by:"Sistema",what:"Sacó Heineken de "+p.name});}});
+  state.settings.sinHeinekenPromo=true; save();
+}
 /* Una sola vez: Heineken a $6.500 en salón y se agrega Stella Artois ($4.500, costo $2.875), también en la promo de cerveza */
 function cervezas3(){
   if(state.settings.cervezas3) return;
@@ -716,7 +723,7 @@ function addCostos(){
 /* Una sola vez: promos del salón. "pick" = la bebida que se elige y de la que se descuenta el stock */
 function addPromos(){
   if(state.settings.promos) return;
-  const P=[["Cerveza + Carlitos",7500,["Estrella Galicia","Heineken","Brahma"]],["Licuado + Carlitos",7000,"Licuado "],["Licuado + Mafalda",6500,"Licuado "],["Licuado + Galletas Big",5000,"Licuado "]];
+  const P=[["Cerveza + Carlitos",7500,["Estrella Galicia","Brahma","Stella Artois"]],["Licuado + Carlitos",7000,"Licuado "],["Licuado + Mafalda",6500,"Licuado "],["Licuado + Galletas Big",5000,"Licuado "]];
   P.forEach(([n,price,pick])=>{if(!state.products.some(p=>p.list==="salon"&&p.name.toLowerCase()===n.toLowerCase()))
     state.products.push({id:uid(),list:"salon",name:n,cat:"Promos",price,unit:"u",opts:null,max:null,pick});});
   state.settings.promos=true; save();
